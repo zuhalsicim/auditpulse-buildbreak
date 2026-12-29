@@ -1,0 +1,24 @@
+{
+  "name": "auditpulse-buildbreak",
+  "private": true,
+  "version": "0.3.0",
+  "type": "module",
+  "scripts": {
+    "test": "vitest run",
+    "verify:revyl": "node .revyl/auditpulse.verify.mts"
+  },
+  "dependencies": {
+    "@daytona/sdk": "^2.20.0",
+    "convex": "^1.23.0"
+  },
+  "devDependencies": {
+    "@revyl/verify": "^0.9.4",
+    "@types/node": "^22.15.0",
+    "typescript": "^5.8.3",
+    "vitest": "^3.0.7"
+  },
+  "allowScripts": {
+    "esbuild@0.27.0": true,
+    "esbuild@0.25.12": true
+  }
+}

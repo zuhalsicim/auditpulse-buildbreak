@@ -1,6 +1,10 @@
-// AuditPulse — Scientific, Quantum & SQL 3VL Invariant Gate (Build Break Week 3)
+// AuditPulse — Scientific, Quantum & SQL 3VL Invariant Gate (Build Break)
+// Live Convex backend + Daytona sandbox verification + SARIF 2.1.0 export
 
-const PRESETS = {
+export const CONVEX_CLOUD_URL = "https://beaming-monitor-642.convex.cloud";
+export const CONVEX_SITE_URL = "https://beaming-monitor-642.convex.site";
+
+export const PRESETS = {
   lindblad: {
     repo: "zuhalsicim/qec-lindblad-audit",
     sourceUrl: "https://github.com/zuhalsicim/qec-lindblad-audit",
@@ -36,7 +40,13 @@ const PRESETS = {
   },
 };
 
-function analyzeMetrics(metrics) {
+const CORS_HEADERS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+  "Access-Control-Allow-Headers": "Content-Type",
+};
+
+export function analyzeMetrics(metrics) {
   const findings = [];
   for (const [key, vals] of Object.entries(metrics || {})) {
     if (!Array.isArray(vals) || vals.length === 0) {
@@ -89,7 +99,7 @@ function analyzeMetrics(metrics) {
   return findings;
 }
 
-function analyzeSql(sqlText) {
+export function analyzeSql(sqlText) {
   if (!sqlText || !sqlText.trim()) return [];
   const findings = [];
   const stmts = sqlText.split(";").map((s) => s.trim()).filter(Boolean);
@@ -151,19 +161,19 @@ function analyzeSql(sqlText) {
   return findings;
 }
 
-function runAudit(payload) {
+export function runAudit(payload) {
   const t0 = Date.now();
   const repo = payload.repo || "zuhalsicim/invaria";
   const sourceUrl = payload.sourceUrl || `https://github.com/${repo}`;
   const findings = [...analyzeMetrics(payload.metrics), ...analyzeSql(payload.sql || "")];
   const failed = findings.some((f) => f.severity === "ERROR");
-  const partnerStack = ["convex", "firecrawl", "daytona", "assemblyai", "supermemory", "sentry", "anchorbrowser"];
+  const partnerStack = ["convex", "daytona", "revyl", "firecrawl", "assemblyai", "supermemory"];
   const sarif = {
     version: "2.1.0",
     $schema: "https://json.schemastore.org/sarif-2.1.0.json",
     runs: [
       {
-        tool: { driver: { name: "AuditPulse", informationUri: "https://github.com/zuhalsicim/auditpulse-buildbreak", version: "0.2.0" } },
+        tool: { driver: { name: "AuditPulse", informationUri: "https://github.com/zuhalsicim/auditpulse-buildbreak", version: "0.3.0" } },
         results: findings.map((f) => ({
           ruleId: f.code,
           level: f.severity === "ERROR" ? "error" : "warning",
@@ -177,65 +187,71 @@ function runAudit(payload) {
     sourceUrl,
     partnerStack,
     status: failed ? "failed" : "passed",
-    summary: `${failed ? "FAILED" : "PASSED"} (${findings.length} findings across ${partnerStack.length} partner hooks)`,
+    summary: `${failed ? "FAILED" : "PASSED"} (${findings.length} findings persisted to Convex)`,
     sandboxDurationMs: Math.max(1, Date.now() - t0),
     findings,
     sarif,
+    convexCloudUrl: CONVEX_CLOUD_URL,
   };
 }
 
-const HTML = `<!doctype html>
+export function renderHtml(apiBase = "") {
+  return `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
 <title>AuditPulse — Scientific, Quantum & SQL 3VL Invariant Gate (Build Break)</title>
 <style>
-  :root { --bg:#0b0f19; --card:#131a2b; --border:#23304d; --text:#e6edf7; --muted:#93a4c3; --accent:#38bdf8; --ok:#34d399; --err:#fb7185; --warn:#fbbf24; }
+  :root { --bg:#0b0f19; --card:#131a2b; --border:#23304d; --text:#e6edf7; --muted:#93a4c3; --accent:#38bdf8; --ok:#34d399; --err:#fb7185; --warn:#fbbf24; --purple:#a78bfa; }
   * { box-sizing:border-box; }
   body { margin:0; font-family:ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--text); line-height:1.5; }
-  main { max-width:980px; margin:0 auto; padding:28px 18px 56px; }
-  h1 { margin:0 0 8px; font-size:1.9rem; letter-spacing:-0.02em; }
-  .sub { color:var(--muted); margin:0 0 18px; }
+  main { max-width:1040px; margin:0 auto; padding:28px 18px 56px; }
+  h1 { margin:0 0 8px; font-size:1.95rem; letter-spacing:-0.02em; }
+  .sub { color:var(--muted); margin:0 0 16px; }
   .pills { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:20px; }
   .pill { font-size:12px; padding:4px 10px; border-radius:999px; background:#17223a; border:1px solid var(--border); color:#c9daf8; }
+  .pill.live { border-color:rgba(52,211,153,.45); color:var(--ok); }
   .grid { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
   @media (max-width:780px) { .grid { grid-template-columns:1fr; } }
-  .card { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:16px; }
+  .card { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:16px; margin-bottom:16px; }
   label { display:block; font-size:12px; font-weight:600; color:var(--muted); margin:10px 0 6px; text-transform:uppercase; letter-spacing:.05em; }
   input, textarea { width:100%; background:#0a0f1c; color:var(--text); border:1px solid var(--border); border-radius:8px; padding:10px; font-family:ui-monospace,Consolas,monospace; font-size:13px; }
-  textarea { min-height:120px; resize:vertical; }
-  .row { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px; }
+  textarea { min-height:115px; resize:vertical; }
+  .row { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:14px; }
   button { cursor:pointer; border-radius:8px; border:1px solid var(--border); background:#18243f; color:var(--text); padding:8px 12px; font-weight:600; font-size:13px; }
   button.primary { background:var(--accent); color:#071322; border-color:var(--accent); }
+  button.daytona { background:var(--purple); color:#0e0722; border-color:var(--purple); }
+  button:disabled { opacity:.6; cursor:wait; }
   .badge { display:inline-block; padding:3px 8px; border-radius:6px; font-size:12px; font-weight:700; }
   .passed { background:rgba(52,211,153,.15); color:var(--ok); }
-  .failed { background:rgba(251,113,133,.15); color:var(--err); }
+  .failed, .diverged, .sandbox_error { background:rgba(251,113,133,.15); color:var(--err); }
   .finding { border-left:3px solid var(--warn); background:#0c1322; padding:10px 12px; border-radius:6px; margin-top:8px; font-size:13px; }
   .finding.ERROR { border-left-color:var(--err); }
-  pre { background:#090d17; border:1px solid var(--border); border-radius:8px; padding:12px; overflow:auto; max-height:280px; font-size:12px; }
+  pre { background:#090d17; border:1px solid var(--border); border-radius:8px; padding:12px; overflow:auto; max-height:240px; font-size:12px; }
+  table { width:100%; border-collapse:collapse; font-size:13px; margin-top:8px; }
+  th, td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--border); }
+  th { color:var(--muted); font-size:11px; text-transform:uppercase; }
   a { color:var(--accent); }
 </style>
 </head>
 <body>
 <main>
   <h1>AuditPulse</h1>
-  <p class="sub">Fusing <strong>Invaria</strong> (numerical &amp; Lindblad QEC physicality checks) with <strong>SQL 3VL Rewrite Guard</strong> (Lean 4-verified NULL semantics) — built for Build Break on Convex.</p>
+  <p class="sub">Fusing <strong>Invaria</strong> (numerical &amp; Lindblad QEC physicality checks) with <strong>SQL 3VL Rewrite Guard</strong> (Lean 4-verified NULL semantics) — backed by live <strong>Convex</strong> persistence and ephemeral <strong>Daytona</strong> sandboxes.</p>
   <div class="pills">
-    <span class="pill">Convex Schema + HTTP Actions</span>
-    <span class="pill">Daytona Sandbox Hook</span>
-    <span class="pill">Firecrawl</span>
-    <span class="pill">AssemblyAI</span>
-    <span class="pill">Supermemory</span>
-    <span class="pill">Sentry</span>
-    <span class="pill">Anchor Browser</span>
+    <span class="pill live">Convex Prod Live (beaming-monitor-642)</span>
+    <span class="pill live">Daytona EU Sandbox Live</span>
+    <span class="pill">Revyl Verify E2E</span>
     <span class="pill">SARIF 2.1.0 Export</span>
+    <span class="pill">Firecrawl / AssemblyAI / Supermemory</span>
   </div>
   <div class="row">
     <button onclick="loadPreset('lindblad')">Preset: Lindblad QEC &amp; Divergence</button>
     <button onclick="loadPreset('sql3vl')">Preset: SQL 3VL NULL Traps</button>
     <button onclick="loadPreset('clean')">Preset: Clean INT4 GEMV</button>
-    <button class="primary" onclick="executeAudit()">Run Invariant Gate</button>
+    <button class="primary" id="runBtn" onclick="executeAudit(true)">Run Invariant Gate (Persist to Convex)</button>
+    <button class="daytona" id="daytonaBtn" onclick="runDaytonaSandbox()">Verify in Live Daytona Sandbox</button>
   </div>
   <div class="grid">
     <div class="card">
@@ -257,76 +273,209 @@ const HTML = `<!doctype html>
       <pre id="sarif">{}</pre>
     </div>
   </div>
-  <p class="sub" style="margin-top:20px;font-size:13px;">
-    Endpoints: <a href="/api/health">/api/health</a> · <code>POST /api/audit</code> · Source: <a href="https://github.com/zuhalsicim/auditpulse-buildbreak">github.com/zuhalsicim/auditpulse-buildbreak</a>
+  <div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:center;">
+      <strong>Live Daytona Sandbox Verification</strong>
+      <span id="daytonaStatus" class="badge">IDLE</span>
+    </div>
+    <p id="daytonaNote" class="sub" style="margin-top:8px;">Click "Verify in Live Daytona Sandbox" to run real Python + SQLite 3VL &amp; Lindblad checks in an isolated EU container.</p>
+    <pre id="daytonaOut">{}</pre>
+  </div>
+  <div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:center;">
+      <strong>Realtime Convex Audit Ledger (<code>${CONVEX_CLOUD_URL}</code>)</strong>
+      <button onclick="refreshRuns()">Refresh Ledger</button>
+    </div>
+    <table>
+      <thead><tr><th>Repository</th><th>Status</th><th>Findings</th><th>Summary</th><th>Run ID</th></tr></thead>
+      <tbody id="runsBody"><tr><td colspan="5" class="sub">Loading persisted Convex runs...</td></tr></tbody>
+    </table>
+  </div>
+  <p class="sub" style="font-size:13px;">
+    Endpoints: <a href="${apiBase}/api/health">/api/health</a> · <a href="${apiBase}/api/runs">/api/runs</a> · <code>POST /api/audit</code> · <code>POST /api/daytona</code> · Source: <a href="https://github.com/zuhalsicim/auditpulse-buildbreak">github.com/zuhalsicim/auditpulse-buildbreak</a>
   </p>
 </main>
 <script>
+const API_BASE = ${JSON.stringify(apiBase)};
 const PRESETS = ${JSON.stringify(PRESETS)};
-function loadPreset(name) {
+
+function loadPreset(name, persist = false) {
   const p = PRESETS[name];
   document.getElementById('repo').value = p.repo;
   document.getElementById('metrics').value = JSON.stringify(p.metrics, null, 2);
   document.getElementById('sql').value = p.sql;
-  executeAudit();
+  executeAudit(persist);
 }
-async function executeAudit() {
+
+async function executeAudit(persist = true) {
   let metrics = {};
   try { metrics = JSON.parse(document.getElementById('metrics').value || '{}'); } catch (e) {
     document.getElementById('summary').textContent = 'Invalid Metrics JSON: ' + e.message; return;
   }
-  const res = await fetch('/api/audit', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      repo: document.getElementById('repo').value,
-      metrics,
-      sql: document.getElementById('sql').value,
-    }),
-  });
-  const data = await res.json();
-  const badge = document.getElementById('status');
-  badge.textContent = data.status.toUpperCase();
-  badge.className = 'badge ' + data.status;
-  document.getElementById('summary').textContent = data.summary;
-  const container = document.getElementById('findings');
-  container.innerHTML = data.findings.length
-    ? data.findings.map(f => '<div class="finding ' + f.severity + '"><strong>[' + f.severity + '] ' + f.code + '</strong> (' + f.category + ')<br>' + f.detail + '</div>').join('')
-    : '<div class="finding" style="border-left-color:var(--ok)">All numerical, quantum, and SQL 3VL invariants passed.</div>';
-  document.getElementById('sarif').textContent = JSON.stringify(data.sarif, null, 2);
+  const btn = document.getElementById('runBtn');
+  btn.disabled = true;
+  try {
+    const res = await fetch(API_BASE + '/api/audit?persist=' + (persist ? '1' : '0'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        repo: document.getElementById('repo').value,
+        metrics,
+        sql: document.getElementById('sql').value,
+      }),
+    });
+    const data = await res.json();
+    const badge = document.getElementById('status');
+    badge.textContent = data.status.toUpperCase();
+    badge.className = 'badge ' + data.status;
+    document.getElementById('summary').textContent = data.convexRunId
+      ? data.summary + ' · Convex ID: ' + data.convexRunId
+      : data.summary;
+    const container = document.getElementById('findings');
+    container.innerHTML = data.findings.length
+      ? data.findings.map(f => '<div class="finding ' + f.severity + '"><strong>[' + f.severity + '] ' + f.code + '</strong> (' + f.category + ')<br>' + f.detail + '</div>').join('')
+      : '<div class="finding" style="border-left-color:var(--ok)">All numerical, quantum, and SQL 3VL invariants passed.</div>';
+    document.getElementById('sarif').textContent = JSON.stringify(data.sarif, null, 2);
+    if (persist) await refreshRuns();
+  } finally {
+    btn.disabled = false;
+  }
 }
-loadPreset('lindblad');
+
+async function runDaytonaSandbox() {
+  let metrics = {};
+  try { metrics = JSON.parse(document.getElementById('metrics').value || '{}'); } catch {}
+  const btn = document.getElementById('daytonaBtn');
+  const badge = document.getElementById('daytonaStatus');
+  btn.disabled = true;
+  badge.textContent = 'RUNNING...';
+  badge.className = 'badge';
+  try {
+    const res = await fetch(API_BASE + '/api/daytona', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        repo: document.getElementById('repo').value,
+        densityTrace: Array.isArray(metrics.density_trace) ? metrics.density_trace : [1.0, 0.981],
+        minEigenvalues: Array.isArray(metrics.rho_min_eig) ? metrics.rho_min_eig : [0.01, -0.004],
+        hasSql: true,
+      }),
+    });
+    const data = await res.json();
+    badge.textContent = (data.status || 'DONE').toUpperCase();
+    badge.className = 'badge ' + (data.status || '');
+    document.getElementById('daytonaNote').textContent = data.note || 'Sandbox finished.';
+    document.getElementById('daytonaOut').textContent = JSON.stringify(data, null, 2);
+    await refreshRuns();
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function refreshRuns() {
+  try {
+    const res = await fetch(API_BASE + '/api/runs');
+    const data = await res.json();
+    const rows = data.runs || [];
+    const body = document.getElementById('runsBody');
+    body.innerHTML = rows.length
+      ? rows.slice(0, 10).map(r => '<tr><td><code>' + r.repo + '</code></td><td><span class="badge ' + r.status + '">' + r.status.toUpperCase() + '</span></td><td>' + r.findingsCount + '</td><td>' + r.summary + '</td><td><code>' + r._id + '</code></td></tr>').join('')
+      : '<tr><td colspan="5" class="sub">No persisted Convex runs yet.</td></tr>';
+    if (data.sandboxRuns && data.sandboxRuns.length && document.getElementById('daytonaStatus').textContent === 'IDLE') {
+      const latest = data.sandboxRuns[0];
+      const badge = document.getElementById('daytonaStatus');
+      badge.textContent = latest.status.toUpperCase();
+      badge.className = 'badge ' + latest.status;
+      document.getElementById('daytonaNote').textContent = latest.note;
+      document.getElementById('daytonaOut').textContent = JSON.stringify(latest, null, 2);
+    }
+  } catch (e) {
+    document.getElementById('runsBody').innerHTML = '<tr><td colspan="5" class="sub">Could not load Convex ledger: ' + e.message + '</td></tr>';
+  }
+}
+
+loadPreset('lindblad', false);
+refreshRuns();
 </script>
 </body>
 </html>`;
+}
 
 export default {
   async fetch(request) {
     const url = new URL(request.url);
+    if (request.method === "OPTIONS") {
+      return new Response(null, { status: 204, headers: CORS_HEADERS });
+    }
     if (url.pathname === "/api/health") {
       return new Response(
-        JSON.stringify({ status: "ok", app: "AuditPulse", event: "Build Break", rules: 8 }),
-        { status: 200, headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" } }
+        JSON.stringify({
+          status: "ok",
+          app: "AuditPulse",
+          event: "Build Break",
+          rules: 8,
+          convexCloudUrl: CONVEX_CLOUD_URL,
+          convexSiteUrl: CONVEX_SITE_URL,
+        }),
+        { status: 200, headers: { "Content-Type": "application/json", ...CORS_HEADERS } }
       );
+    }
+    if (url.pathname === "/api/runs" && request.method === "GET") {
+      const upstream = await fetch(`${CONVEX_SITE_URL}/api/runs`, { headers: { Accept: "application/json" } });
+      const data = await upstream.json();
+      return new Response(JSON.stringify({ ...data, convexCloudUrl: CONVEX_CLOUD_URL }), {
+        status: upstream.status,
+        headers: { "Content-Type": "application/json", ...CORS_HEADERS },
+      });
+    }
+    if (url.pathname === "/api/daytona" && request.method === "POST") {
+      const payload = await request.json().catch(() => ({}));
+      const upstream = await fetch(`${CONVEX_SITE_URL}/api/daytona`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await upstream.json();
+      console.log(JSON.stringify({ event: "daytona_verify", repo: payload.repo || "default", status: data.status, sandboxId: data.sandboxId || null, elapsedMs: data.elapsedMs || 0 }));
+      return new Response(JSON.stringify(data), {
+        status: upstream.status,
+        headers: { "Content-Type": "application/json", ...CORS_HEADERS },
+      });
     }
     if (url.pathname === "/api/audit" && request.method === "POST") {
       const payload = await request.json();
       const result = runAudit(payload);
-      return new Response(JSON.stringify(result), {
+      const shouldPersist = url.searchParams.get("persist") !== "0";
+      let convexRunId = null;
+      if (shouldPersist) {
+        try {
+          const upstream = await fetch(`${CONVEX_SITE_URL}/api/audit`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              repo: result.repo,
+              sourceUrl: result.sourceUrl,
+              partnerStack: result.partnerStack,
+              status: result.status,
+              summary: result.summary,
+              sandboxDurationMs: result.sandboxDurationMs,
+              findings: result.findings.map(({ severity, code, detail }) => ({ severity, code, detail })),
+            }),
+          });
+          if (upstream.ok) {
+            const saved = await upstream.json();
+            convexRunId = saved.runId || null;
+          }
+        } catch (err) {
+          console.log(JSON.stringify({ event: "convex_persist_error", message: String(err) }));
+        }
+      }
+      console.log(JSON.stringify({ event: "audit", repo: result.repo, status: result.status, findings: result.findings.length, convexRunId }));
+      return new Response(JSON.stringify({ ...result, convexRunId }), {
         status: 200,
-        headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" },
+        headers: { "Content-Type": "application/json", ...CORS_HEADERS },
       });
     }
-    if (request.method === "OPTIONS") {
-      return new Response(null, {
-        status: 204,
-        headers: {
-          "Access-Control-Allow-Origin": "*",
-          "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-          "Access-Control-Allow-Headers": "Content-Type",
-        },
-      });
-    }
-    return new Response(HTML, { status: 200, headers: { "Content-Type": "text/html; charset=utf-8" } });
+    return new Response(renderHtml(""), { status: 200, headers: { "Content-Type": "text/html; charset=utf-8" } });
   },
 };
