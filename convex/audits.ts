@@ -17,6 +17,28 @@ export const listSandboxRuns = query({
   },
 });
 
+export const listPartnerRuns = query({
+  args: { limit: v.optional(v.number()) },
+  handler: async (ctx, args) => {
+    const cap = Math.min(args.limit ?? 20, 50);
+    return await ctx.db.query("partnerRuns").withIndex("by_created").order("desc").take(cap);
+  },
+});
+
+export const listAudioBriefs = query({
+  args: { limit: v.optional(v.number()) },
+  handler: async (ctx, args) => {
+    const cap = Math.min(args.limit ?? 5, 20);
+    const items = await ctx.db.query("audioBriefs").withIndex("by_created").order("desc").take(cap);
+    return await Promise.all(
+      items.map(async (item) => ({
+        ...item,
+        audioUrl: await ctx.storage.getUrl(item.storageId),
+      })),
+    );
+  },
+});
+
 export const recordAuditRun = mutation({
   args: {
     repo: v.string(),
@@ -86,6 +108,44 @@ export const recordSandboxRun = mutation({
   args: sandboxRunArgs,
   handler: async (ctx, args) => {
     return await ctx.db.insert("sandboxRuns", {
+      ...args,
+      createdAt: Date.now(),
+    });
+  },
+});
+
+export const recordPartnerRunInternal = internalMutation({
+  args: {
+    repo: v.string(),
+    partner: v.string(),
+    action: v.string(),
+    status: v.string(),
+    elapsedMs: v.number(),
+    note: v.string(),
+    payloadJson: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    return await ctx.db.insert("partnerRuns", {
+      ...args,
+      createdAt: Date.now(),
+    });
+  },
+});
+
+export const recordAudioBriefInternal = internalMutation({
+  args: {
+    repo: v.string(),
+    provider: v.string(),
+    model: v.string(),
+    storageId: v.id("_storage"),
+    durationMs: v.number(),
+    billedCharacters: v.number(),
+    script: v.string(),
+    status: v.string(),
+    note: v.string(),
+  },
+  handler: async (ctx, args) => {
+    return await ctx.db.insert("audioBriefs", {
       ...args,
       createdAt: Date.now(),
     });

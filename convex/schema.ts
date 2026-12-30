@@ -44,4 +44,30 @@ export default defineSchema({
     note: v.string(),
     createdAt: v.number(),
   }).index("by_created", ["createdAt"]),
+
+  partnerRuns: defineTable({
+    repo: v.string(),
+    partner: v.string(),
+    action: v.string(),
+    status: v.string(),
+    elapsedMs: v.number(),
+    note: v.string(),
+    payloadJson: v.optional(v.string()),
+    createdAt: v.number(),
+  })
+    .index("by_created", ["createdAt"])
+    .index("by_partner", ["partner", "createdAt"]),
+
+  audioBriefs: defineTable({
+    repo: v.string(),
+    provider: v.string(),
+    model: v.string(),
+    storageId: v.id("_storage"),
+    durationMs: v.number(),
+    billedCharacters: v.number(),
+    script: v.string(),
+    status: v.string(),
+    note: v.string(),
+    createdAt: v.number(),
+  }).index("by_created", ["createdAt"]),
 });

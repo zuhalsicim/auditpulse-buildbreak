@@ -11,6 +11,7 @@
 import type * as audits from "../audits.js";
 import type * as daytonaAudit from "../daytonaAudit.js";
 import type * as http from "../http.js";
+import type * as partners from "../partners.js";
 
 import type {
   ApiFromModules,
@@ -22,6 +23,7 @@ declare const fullApi: ApiFromModules<{
   audits: typeof audits;
   daytonaAudit: typeof daytonaAudit;
   http: typeof http;
+  partners: typeof partners;
 }>;
 
 /**
